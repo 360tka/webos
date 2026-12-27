@@ -21,7 +21,7 @@ export default {
     if (!m || !ID.test(m[1])) return res('not found', 404);
     /* limity na IP (wrangler.toml [[ratelimits]]): polling TV a zápisy z mobilu majú oddelené počítadlá,
      * aby sa viac TV za jednou verejnou IP navzájom neblokovalo s mobilmi */
-    const lim = req.method === 'PUT' ? env.LIMIT_PUT : env.LIMIT_GET;   /* POST (potvrdenie) ide s pollingom */
+    const lim = req.method === 'GET' ? env.LIMIT_GET : env.LIMIT_PUT;   /* zápisy (PUT aj POST) majú prísnejší limit */
     if (lim && !(await lim.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return res('slow down', 429);
     const key = 'p:' + m[1];
     if (req.method === 'GET') {
@@ -29,6 +29,8 @@ export default {
       return v === null || v === USED ? res('', 404) : res(v, 200);
     }
     if (req.method === 'POST') {
+      const v = await env.PAIR.get(key);   /* zapisuj len pre existujúci token: POST tak nepridá viac zápisov než PUT */
+      if (v === null || v === USED) return res('', 404);
       await env.PAIR.put(key, USED, { expirationTtl: TTL });   /* značka „použité": ten istý QR už neprijme ďalší token */
       return res('ok', 200);
     }
