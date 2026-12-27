@@ -3,7 +3,7 @@
  *   Pair.start(onToken)   ukáž QR a čakaj; onToken(refreshToken) sa zavolá raz
  *   Pair.stop()           po 10 min sa QR nahradí tlačidlom #pairRetry, to volá Pair.start znova */
 (function (w) {
-  var URL = '';   /* adresa nasadeného workera, napr. https://tka360-pair.<účet>.workers.dev; prázdna = QR sa neukáže */
+  var URL = 'https://tka360-pair.tojemoc.workers.dev';   /* adresa nasadeného workera, napr. https://tka360-pair.<účet>.workers.dev; prázdna = QR sa neukáže */
   var POLL = 3000, TIMEOUT = 10000, GIVEUP = 10 * 60000, GRACE = 60000, MAXFLY = 2;
   /* po 10 min skry QR, ešte 60 s ticho čakaj (KV môže chýbajúci záznam cachovať až 60 s); TTL v KV beží až od zápisu z mobilu */
   var $ = function (id) { return document.getElementById(id); };
