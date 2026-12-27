@@ -13,7 +13,7 @@
     current = name;
     screens.forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
     $('ver').classList.toggle('hidden', name === 'player');
-    if (name === 'login') { loginFocus(li); if (pairOn) Pair.start(pairLogin); } else if (pairOn) Pair.stop();
+    if (name === 'login') { if (pairOn) Pair.start(pairLogin); loginFocus(li); }   /* najprv skry tlačidlo nového QR, potom fokus */ else if (pairOn) Pair.stop();
   }
   function loginFocus(i) { li = Math.max(0, Math.min(pairOn && Pair.expired() ? 3 : 2, i)); loginEls[li].focus(); }   /* 3 = tlačidlo nového QR */
   loginEls.forEach(function (el, i) { el.addEventListener('focus', function () { li = i; }); });
@@ -92,7 +92,7 @@
     onError: function (msg) { if (current !== 'player') return; /* chyby mimo prehrávania (napr. pri prihlásení) ignoruj */ closePlayer(); toast('Prehrávanie zlyhalo: ' + msg); }
   });
   $('loginBtn').addEventListener('click', doLogin);
-  function retryQr() { Pair.start(pairLogin); loginFocus(0); }
+  function retryQr() { if (loggingIn) return; Pair.start(pairLogin); loginFocus(0); }   /* počas prihlasovania nový QR nespúšťaj */
   $('pairRetry').addEventListener('click', retryQr);
 
   document.addEventListener('keydown', function (e) {
