@@ -34,7 +34,7 @@
     var my = run;
     var age = Date.now() - started;
     if (age > GIVEUP && !Pair.expired()) { show(false); $('pairMsg').textContent = 'QR kód vypršal'; }
-    if (age > GIVEUP + GRACE) { timer = null; return; }
+    if (age > GIVEUP + GRACE) { run++; timer = null; return; }   /* koniec čakania: neskorá odpoveď už neprihlási (bez potvrdenia záznam v KV ostane) */
     var f = fly;
     if (f.n >= MAXFLY) { timer = setTimeout(tick, POLL); return; }   /* zaseknuté požiadavky sa nehromadia */
     var c = cur, next = false, freed = false;   /* kľúč patrí k tomuto id, aj keď medzitým príde nový QR */
