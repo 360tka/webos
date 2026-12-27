@@ -17,7 +17,7 @@ Potrebuješ LG TV s nainštalovaným [Homebrew Channel](https://www.webosbrew.or
 1. Na TV otvor **Homebrew Channel** a prejdi do **Settings**.
 2. Stlač **Add repository** a zadaj adresu:
    ```
-   https://raw.githubusercontent.com/dido-dids/360tka-webos/main/repo.json
+   https://raw.githubusercontent.com/360tka/webos/main/repo.json
    ```
 3. V zozname aplikácií nájdi **360tka Player** a stlač **Install**.
 4. Spusti aplikáciu a prihlás sa svojím účtom na 360tka.sk.
