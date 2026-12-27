@@ -39,7 +39,9 @@
     var guard = setTimeout(again, TIMEOUT);   /* zaseknutá požiadavka nesmie zastaviť polling */
     f.n++;
     fetch(URL + '/p/' + c.id, { cache: 'no-store' })
-      .then(function (r) { return r.status === 200 ? r.text().then(function (t) { return decrypt(t, c.key); }) : null; })
+      .then(function (r) {
+        if (my === run && timer) $('pairMsg').textContent = r.status === 429 ? 'Server je preťažený, skúšam znova…' : '';
+        return r.status === 200 ? r.text().then(function (t) { return decrypt(t, c.key); }) : null; })
       .then(function (rt) {
         f.n--; clearTimeout(guard);
         if (my !== run) return;

@@ -18,8 +18,10 @@ export default {
           "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://www.googleapis.com" } });
     }
     if (!m || !ID.test(m[1])) return res('not found', 404);
-    /* limit na IP (wrangler.toml [[ratelimits]]); TV volá ~20×/min, mobil 1× */
-    if (env.LIMIT && !(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return res('slow down', 429);
+    /* limity na IP (wrangler.toml [[ratelimits]]): polling TV a zápisy z mobilu majú oddelené počítadlá,
+     * aby sa viac TV za jednou verejnou IP navzájom neblokovalo s mobilmi */
+    const lim = req.method === 'PUT' ? env.LIMIT_PUT : env.LIMIT_GET;
+    if (lim && !(await lim.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return res('slow down', 429);
     const key = 'p:' + m[1];
     if (req.method === 'GET') {
       const v = await env.PAIR.get(key);
