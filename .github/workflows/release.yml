@@ -53,4 +53,8 @@ jobs:
         run: |
           gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/repo.json?ref=main" > main-repo.json
           diff main-repo.json repo.json || { echo "repo.json na main nesedí: spusti tools/release.py a commitni repo.json do main"; exit 1; }
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.ipk dist/*.manifest.json --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Tag musí stále ukazovať na zostavený commit
+        run: |
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha) || { echo "Tag $GITHUB_REF_NAME už neexistuje"; exit 1; }
+          [ "$now" = "$GITHUB_SHA" ] || { echo "Tag $GITHUB_REF_NAME sa medzitým presunul ($now != $GITHUB_SHA)"; exit 1; }
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.ipk dist/*.manifest.json --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
