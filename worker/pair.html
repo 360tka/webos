@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>360tka Player – prihlásenie TV</title>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0a0f24;color:#fff}
+  main{max-width:420px;margin:0 auto;padding:32px 20px}
+  h1{font-size:24px;margin:0 0 8px}
+  p{color:#b8c2ea;line-height:1.45;font-size:15px}
+  input,button{display:block;width:100%;box-sizing:border-box;font-size:18px;padding:14px 16px;margin:0 0 14px;border-radius:10px;font-family:inherit}
+  input{border:2px solid #2b3769;background:#121a40;color:#fff}
+  button{border:0;background:#4f7cff;color:#fff;font-weight:700}
+  button:disabled{opacity:.5}
+  #msg{min-height:24px;font-size:16px}
+  .err{color:#ff8a8a}.ok{color:#7fe0a0}
+  small{color:#7f8bb8}
+</style>
+</head>
+<body>
+<main>
+  <h1>Prihlásenie na TV</h1>
+  <p>Zadaj e-mail a heslo k účtu na 360tka.sk. Heslo ide len priamo na prihlasovací server (Google Identity Toolkit),
+     do TV sa pošle zašifrovaný prihlasovací token.</p>
+  <form id="f">
+    <input id="email" type="email" placeholder="E-mail" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Heslo" autocomplete="current-password" required>
+    <button id="go">Prihlásiť TV</button>
+  </form>
+  <div id="msg"></div>
+  <p><small>360tka Player pre LG webOS. Zdrojový kód je verejný na GitHube.</small></p>
+</main>
+<script>
+(function () {
+  /* rovnaké verejné hodnoty ako app/js/providers.js (CFG) */
+  var API_KEY = 'AIzaSyB02udgMkNLADkLJ_w5YNBMR2VR1WHfusI', TENANT = 'XnZxJIfpYaCGxaLpoe9Q-kc7d5';
+  var msg = document.getElementById('msg'), btn = document.getElementById('go');
+  var frag = location.hash.slice(1).split('.'), id = frag[0], key = frag[1];
+  history.replaceState(null, '', location.pathname);   /* kľúč nenechávaj v histórii prehliadača */
+
+  function say(t, cls) { msg.textContent = t; msg.className = cls || ''; }
+  function b64u(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+
+  if (!/^[0-9a-f]{32}$/.test(id || '') || !key) { say('Neplatný odkaz. Naskenuj QR kód z TV znova.', 'err'); btn.disabled = true; return; }
+
+  document.getElementById('f').addEventListener('submit', function (e) {
+    e.preventDefault(); btn.disabled = true; say('Prihlasujem…');
+    fetch('https://www.googleapis.com/identitytoolkit/v3/relyingparty/verifyPassword?key=' + API_KEY, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('password').value,
+                             returnSecureToken: true, tenantId: TENANT })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.refreshToken) {
+        var m = (j.error && j.error.message) || '';
+        throw new Error(/INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_LOGIN_CREDENTIALS/.test(m) ? 'Nesprávny e-mail alebo heslo'
+          : /TOO_MANY_ATTEMPTS/.test(m) ? 'Príliš veľa pokusov, skús to neskôr' : 'Prihlásenie zlyhalo ' + m);
+      }
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      return crypto.subtle.importKey('raw', unb64u(key), 'AES-GCM', false, ['encrypt'])
+        .then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify({ r: j.refreshToken }))); })
+        .then(function (ct) { return fetch('/p/' + id, { method: 'PUT', body: b64u(iv) + '.' + b64u(ct) }); })
+        .then(function (r) {
+          if (r.status === 409) throw new Error('Tento QR kód už bol použitý. Naskenuj nový z TV.');
+          if (!r.ok) throw new Error('Odoslanie do TV zlyhalo (' + r.status + ')');
+        });
+    }).then(function () {
+      document.getElementById('password').value = '';
+      say('Hotovo. TV sa o chvíľu prihlási, túto stránku môžeš zavrieť.', 'ok');
+    }).catch(function (e) { btn.disabled = false; say(e.message || 'Bez pripojenia', 'err'); });
+  });
+})();
+</script>
+</body>
+</html>

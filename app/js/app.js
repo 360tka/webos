@@ -13,7 +13,7 @@
     current = name;
     screens.forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
     $('ver').classList.toggle('hidden', name === 'player');
-    if (name === 'login') loginFocus(li);
+    if (name === 'login') { loginFocus(li); if (pairOn) Pair.start(pairLogin); } else if (pairOn) Pair.stop();
   }
   function loginFocus(i) { li = Math.max(0, Math.min(2, i)); loginEls[li].focus(); }
   loginEls.forEach(function (el, i) { el.addEventListener('focus', function () { li = i; }); });
@@ -37,6 +37,17 @@
     P().login($('email').value, $('password').value)
       .then(function () { $('password').value = ''; loggingIn = false; loadList(); })
       .catch(function (e) { loggingIn = false; $('loginMsg').textContent = e.message; });
+  }
+
+  /* prihlásenie cez mobil (QR kód, pair.js) */
+  var pairOn = Pair.enabled && !!P().loginRefresh;
+  $('login').classList.toggle('qr', pairOn);
+  function pairLogin(rt) {
+    if (loggingIn) return;
+    loggingIn = true; $('loginMsg').textContent = '';
+    P().loginRefresh(rt)
+      .then(function () { loggingIn = false; loadList(); })
+      .catch(function (e) { loggingIn = false; $('loginMsg').textContent = e.message; if (current === 'login') Pair.start(pairLogin); });
   }
 
   function closePlayer() {
@@ -75,7 +86,7 @@
     onStop: closePlayer, onEnded: closePlayer,
     onPrev: function () { go(-1); }, onNext: function () { go(1); },
     onPosition: function (id, p, d) { if (P().reportPosition) P().reportPosition(id, p, d); },
-    onError: function (msg) { closePlayer(); toast('Prehrávanie zlyhalo: ' + msg); }
+    onError: function (msg) { if (current !== 'player') return; /* chyby mimo prehrávania (napr. pri prihlásení) ignoruj */ closePlayer(); toast('Prehrávanie zlyhalo: ' + msg); }
   });
   $('loginBtn').addEventListener('click', doLogin);
 
@@ -86,6 +97,7 @@
       if (k === 413) { closePlayer(); e.preventDefault(); return; }
       if (Player.key(k)) e.preventDefault();
     } else if (current === 'login') {
+      if (pairOn) Pair.wake();
       if (k === 38) { loginFocus(li - 1); e.preventDefault(); }
       else if (k === 40) { loginFocus(li + 1); e.preventDefault(); }
       else if (k === 13) { if (li === 0) loginFocus(1); else doLogin(); e.preventDefault(); }

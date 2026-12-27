@@ -197,9 +197,7 @@
       clearTimeout(hideT); clearTimeout(pendT); pending = null;
       persist(true); current = null; mode = 'seek'; menuOpen = false; qmenu.classList.add('hidden');
       video.pause();
-      var p = player.unload();
-      video.removeAttribute('src');
-      try { video.load(); } catch (e) {}
+      var p = player.unload();   /* src čistí Shaka sama po odpojení listenerov; skoršie čistenie spúšťalo chybu 3016 */
       osd.classList.add('hidden'); spin.classList.add('hidden');
       return p && p.catch ? p.catch(function () {}) : p;
     },

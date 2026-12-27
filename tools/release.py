@@ -10,7 +10,7 @@ Potom:      repo.json commitni do vetvy main a pod názvom vX.Y.Z vytvor GitHub 
 import argparse, hashlib, json, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DESC = "Neoficiálny prehrávač pre 360tka.sk (vyžaduje vlastné predplatné)"
+DESC = "Prehrávač 360tka.sk pre LG webOS (vyžaduje predplatné)"
 
 
 def main():

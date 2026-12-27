@@ -131,6 +131,10 @@
       return post(CFG.idt + 'verifyPassword?key=' + CFG.apiKey,
         { email: email, password: pass, returnSecureToken: true, tenantId: CFG.tenantId }).then(setSession);
     },
+    /* prihlásenie cez mobil (pair.js): mobil pošle refresh token, idToken si TV vymení sama */
+    loginRefresh: function (rt) {
+      return post(CFG.sts + CFG.apiKey, 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(rt), {}, true).then(setSession);
+    },
     logout: function () { gen++; sess = null; save(); },
     /* Prvá strana riadkov sa vráti hneď, ďalšie prichádzajú cez onPage(rows). */
     list: function (onPage) {

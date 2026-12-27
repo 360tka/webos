@@ -1,0 +1,10 @@
+name = "tka360-pair"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+rules = [{ type = "Text", globs = ["**/*.html"], fallthrough = true }]
+
+# Vytvor KV: npx wrangler kv namespace create PAIR  a sem vlož vypísané id
+[[kv_namespaces]]
+binding = "PAIR"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
