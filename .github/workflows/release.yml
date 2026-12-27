@@ -1,0 +1,32 @@
+# Vydanie: zvýš "version" v app/appinfo.json, commitni do main a pushni tag v<verzia>, napr.
+#   git tag v1.1.0 && git push origin v1.1.0
+# Workflow zostaví .ipk a vytvorí GitHub release s .ipk a manifestom pre Homebrew Channel.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tag musí sedieť s verziou v appinfo.json
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('app/appinfo.json'))['version'])")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != appinfo.json v$v"; exit 1; }
+      - run: python3 tools/release.py --repo "$GITHUB_REPOSITORY"
+      - name: repo.json v main musí byť aktuálny
+        run: git diff --exit-code repo.json || { echo "Spusti tools/release.py lokálne a commitni repo.json"; exit 1; }
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.ipk dist/*.manifest.json --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
