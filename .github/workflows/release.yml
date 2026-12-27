@@ -1,0 +1,60 @@
+# Vydanie: zvýš "version" v app/appinfo.json, commitni do main a pushni tag v<verzia>, napr.
+#   git tag v1.1.0 && git push origin v1.1.0
+# Job build (len na čítanie) zostaví .ipk a manifest; job publish (bez checkoutu a bez buildu)
+# overí repo.json na main a vytvorí GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # build závislostí nedostane token s právom zápisu
+      - name: Tag musí sedieť s verziou v appinfo.json
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('app/appinfo.json'))['version'])")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != appinfo.json v$v"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=dev
+      - run: python3 tools/release.py --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            dist/*.ipk
+            dist/*.manifest.json
+            repo.json
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: repo.json na main musí zodpovedať tomuto vydaniu
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/repo.json?ref=main" > main-repo.json
+          diff main-repo.json repo.json || { echo "repo.json na main nesedí: spusti tools/release.py a commitni repo.json do main"; exit 1; }
+      - name: Tag musí stále ukazovať na zostavený commit
+        run: |
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha) || { echo "Tag $GITHUB_REF_NAME už neexistuje"; exit 1; }
+          [ "$now" = "$GITHUB_SHA" ] || { echo "Tag $GITHUB_REF_NAME sa medzitým presunul ($now != $GITHUB_SHA)"; exit 1; }
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.ipk dist/*.manifest.json --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

@@ -7,7 +7,7 @@ Potom:      repo.json commitni do vetvy main a pod názvom vX.Y.Z vytvor GitHub 
             (príkaz sa vypíše na konci). Používatelia pridajú v Homebrew Channel → Settings → Add repository
             adresu https://raw.githubusercontent.com/OWNER/REPO/main/repo.json
 """
-import argparse, hashlib, json, os, subprocess, sys
+import argparse, hashlib, json, os, shutil, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DESC = "Prehrávač 360tka.sk pre LG webOS (vyžaduje predplatné)"
@@ -28,7 +28,13 @@ def main():
         for old in os.listdir(dist) if os.path.isdir(dist) else []:
             if old.endswith(".ipk"):
                 os.remove(os.path.join(dist, old))
-        subprocess.check_call(["npx", "ares-package", "app", "-o", "dist", "--no-minify"], cwd=ROOT)
+        # ares-package z projektu, inak globálny; v čistom checkoute ho doinštaluj (devDependency @webos-tools/cli)
+        local = os.path.join(ROOT, "node_modules", ".bin", "ares-package")
+        exe = local if os.path.exists(local) else shutil.which("ares-package")
+        if not exe:
+            subprocess.check_call(["npm", "ci", "--include=dev"], cwd=ROOT)   # --include=dev: aj pri NODE_ENV=production
+            exe = local
+        subprocess.check_call([exe, "app", "-o", "dist", "--no-minify"], cwd=ROOT)
     ipk = os.path.join(dist, ipk_name)
     if not os.path.isfile(ipk):
         sys.exit(f"Chýba {ipk}")
