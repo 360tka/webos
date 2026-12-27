@@ -29,8 +29,9 @@ export default {
       return v === null || v === USED ? res('', 404) : res(v, 200);
     }
     if (req.method === 'POST') {
-      const v = await env.PAIR.get(key);   /* zapisuj len pre existujúci token: POST tak nepridá viac zápisov než PUT */
+      const v = await env.PAIR.get(key), iv = await req.text();   /* zapisuj len pre existujúci token: POST tak nepridá viac zápisov než PUT */
       if (v === null || v === USED) return res('', 404);
+      if (!iv || v.split('.')[0] !== iv) return res('other record', 409);   /* potvrď len záznam, ktorý TV naozaj prevzala */
       await env.PAIR.put(key, USED, { expirationTtl: TTL });   /* značka „použité": ten istý QR už neprijme ďalší token */
       return res('ok', 200);
     }

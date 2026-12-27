@@ -37,7 +37,7 @@
     if (age > GIVEUP + GRACE) { run++; timer = null; return; }   /* koniec čakania: neskorá odpoveď už neprihlási (bez potvrdenia záznam v KV ostane) */
     var f = fly;
     if (f.n >= MAXFLY) { timer = setTimeout(tick, POLL); return; }   /* zaseknuté požiadavky sa nehromadia */
-    var c = cur, next = false, freed = false;   /* kľúč patrí k tomuto id, aj keď medzitým príde nový QR */
+    var c = cur, next = false, freed = false, got = '';   /* kľúč patrí k tomuto id, aj keď medzitým príde nový QR */
     function free() { if (!freed) { freed = true; f.n--; } }   /* slot uvoľni raz: pri vypršaní guardu alebo pri odpovedi */
     function again() { if (!next && my === run) { next = true; timer = setTimeout(tick, POLL); } }
     var guard = setTimeout(function () { free(); again(); }, TIMEOUT);   /* zaseknutá požiadavka nesmie zastaviť polling; nerušíme ju, token z nej sa ešte použije */
@@ -45,13 +45,14 @@
     fetch(URL + '/p/' + c.id, { cache: 'no-store' })
       .then(function (r) {
         if (my === run && !Pair.expired()) $('pairMsg').textContent = r.status === 429 ? 'Server je preťažený, skúšam znova…' : '';
-        return r.status === 200 ? r.text().then(function (t) { return decrypt(t, c.key); }) : null; })
+        return r.status === 200 ? r.text().then(function (t) { got = t; return decrypt(t, c.key); }) : null; })
       .then(function (rt) {
         free(); clearTimeout(guard);
         if (my !== run) return;
         if (rt) {
-          /* potvrdenie: až teraz worker označí záznam ako použitý (POST bez tela = bez CORS preflightu) */
-          fetch(URL + '/p/' + c.id, { method: 'POST' }).catch(function () {});
+          /* potvrdenie: až teraz worker označí záznam ako použitý; IV určuje presne ten prevzatý záznam
+           * (textové telo = jednoduchá požiadavka bez CORS preflightu) */
+          fetch(URL + '/p/' + c.id, { method: 'POST', body: got.split('.')[0] }).catch(function () {});
           Pair.stop(); cb(rt); return;
         }
         again();
