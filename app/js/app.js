@@ -2,7 +2,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var screens = ['loading', 'login', 'browse', 'player'];
   var current = 'login', toastT, openSeq = 0;
-  var loginEls = [$('email'), $('password'), $('loginBtn')], li = 0;
+  var loginEls = [$('email'), $('password'), $('loginBtn'), $('pairRetry')], li = 0;
   var P = function () { return window.Providers.active; };
 
   function toast(msg, ms) {
@@ -13,12 +13,12 @@
     current = name;
     screens.forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
     $('ver').classList.toggle('hidden', name === 'player');
-    if (name === 'login') loginFocus(li);
+    if (name === 'login') { if (pairOn) Pair.start(pairLogin); loginFocus(li); }   /* najprv skry tlačidlo nového QR, potom fokus */ else if (pairOn) Pair.stop();
   }
-  function loginFocus(i) { li = Math.max(0, Math.min(2, i)); loginEls[li].focus(); }
+  function loginFocus(i) { li = Math.max(0, Math.min(pairOn && Pair.expired() ? 3 : 2, i)); loginEls[li].focus(); }   /* 3 = tlačidlo nového QR */
   loginEls.forEach(function (el, i) { el.addEventListener('focus', function () { li = i; }); });
 
-  var loadSeq = 0, loggingIn = false;
+  var loadSeq = 0, loggingIn = false, heldRt = null;   /* QR token, ktorý prišiel počas ručného prihlásenia */
   function loadList() {
     var seq = ++loadSeq;
     show('loading');
@@ -35,8 +35,22 @@
     if (loggingIn) return;
     loggingIn = true; $('loginMsg').textContent = '';
     P().login($('email').value, $('password').value)
-      .then(function () { $('password').value = ''; loggingIn = false; loadList(); })
-      .catch(function (e) { loggingIn = false; $('loginMsg').textContent = e.message; });
+      .then(function () { $('password').value = ''; loggingIn = false; heldRt = null; loadList(); })
+      .catch(function (e) {
+        loggingIn = false; $('loginMsg').textContent = e.message;
+        if (heldRt) { var rt = heldRt; heldRt = null; pairLogin(rt); }
+      });
+  }
+
+  /* prihlásenie cez mobil (QR kód, pair.js) */
+  var pairOn = Pair.enabled && !!P().loginRefresh;
+  $('login').classList.toggle('qr', pairOn);
+  function pairLogin(rt) {
+    if (loggingIn) { heldRt = rt; return; }
+    loggingIn = true; $('loginMsg').textContent = '';
+    P().loginRefresh(rt)
+      .then(function () { loggingIn = false; loadList(); })
+      .catch(function (e) { loggingIn = false; $('loginMsg').textContent = e.message; if (current === 'login') Pair.start(pairLogin); });
   }
 
   function closePlayer() {
@@ -75,9 +89,11 @@
     onStop: closePlayer, onEnded: closePlayer,
     onPrev: function () { go(-1); }, onNext: function () { go(1); },
     onPosition: function (id, p, d) { if (P().reportPosition) P().reportPosition(id, p, d); },
-    onError: function (msg) { closePlayer(); toast('Prehrávanie zlyhalo: ' + msg); }
+    onError: function (msg) { if (current !== 'player') return; /* chyby mimo prehrávania (napr. pri prihlásení) ignoruj */ closePlayer(); toast('Prehrávanie zlyhalo: ' + msg); }
   });
   $('loginBtn').addEventListener('click', doLogin);
+  function retryQr() { if (loggingIn) return; Pair.start(pairLogin); loginFocus(0); }   /* počas prihlasovania nový QR nespúšťaj */
+  $('pairRetry').addEventListener('click', retryQr);
 
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode, back = k === 461 || k === 27;
@@ -88,7 +104,7 @@
     } else if (current === 'login') {
       if (k === 38) { loginFocus(li - 1); e.preventDefault(); }
       else if (k === 40) { loginFocus(li + 1); e.preventDefault(); }
-      else if (k === 13) { if (li === 0) loginFocus(1); else doLogin(); e.preventDefault(); }
+      else if (k === 13) { if (li === 0) loginFocus(1); else if (li === 3) retryQr(); else doLogin(); e.preventDefault(); }
       else if (back) { window.close && window.close(); }
     } else if (current === 'loading') {
       if (back) { window.close && window.close(); e.preventDefault(); }   /* nech sa dá appka ukončiť aj pri načítaní */

@@ -185,8 +185,9 @@
       pending = null; render(); icon();
     },
     play: function (url, title, id, start) {
-      current = { id: id, title: title }; saveAt = syncAt = Date.now();
+      current = null; saveAt = syncAt = Date.now();
       return player.load(url, start > 0 ? start : null).then(function () {
+        current = { id: id, title: title };   /* až po načítaní: dovtedy má <video> ešte čas a dĺžku predošlého videa */
         applyQuality();
         if (dur()) Store.setDur(id, dur());
         var p = video.play(); if (p && p.catch) p.catch(function () {});
@@ -197,9 +198,7 @@
       clearTimeout(hideT); clearTimeout(pendT); pending = null;
       persist(true); current = null; mode = 'seek'; menuOpen = false; qmenu.classList.add('hidden');
       video.pause();
-      var p = player.unload();
-      video.removeAttribute('src');
-      try { video.load(); } catch (e) {}
+      var p = player.unload();   /* src čistí Shaka sama po odpojení listenerov; skoršie čistenie spúšťalo chybu 3016 */
       osd.classList.add('hidden'); spin.classList.add('hidden');
       return p && p.catch ? p.catch(function () {}) : p;
     },
