@@ -1,10 +1,11 @@
 /* Relé na prihlásenie cez mobil (QR kód na TV).
  * GET  /         stránka pre mobil (pair.html)
  * PUT  /p/:id    mobil uloží zašifrovaný refresh token (kľúč pozná len TV a mobil, je za # v QR odkaze)
- * GET  /p/:id    TV si ho vyzdvihne; záznam sa hneď zmaže, inak vyprší po TTL */
+ * GET  /p/:id    TV si ho vyzdvihne; záznam sa nahradí značkou „použité", obe vypršia po TTL
+ * KV nemá atomické operácie: súbežné zápisy na to isté id môžu prejsť (id je náhodných 128 bitov). */
 import page from './pair.html';
 
-const TTL = 300, MAX = 4096, ID = /^[0-9a-f]{32}$/;
+const TTL = 300, MAX = 4096, USED = '-', ID = /^[0-9a-f]{32}$/;
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
 const res = (body, status, type) => new Response(body, { status, headers: { ...CORS, 'Content-Type': type || 'text/plain' } });
 
@@ -20,8 +21,8 @@ export default {
     const key = 'p:' + m[1];
     if (req.method === 'GET') {
       const v = await env.PAIR.get(key);
-      if (v === null) return res('', 404);
-      await env.PAIR.delete(key);
+      if (v === null || v === USED) return res('', 404);
+      await env.PAIR.put(key, USED, { expirationTtl: TTL });   /* značka „použité": ten istý QR už neprijme ďalší token */
       return res(v, 200);
     }
     if (req.method === 'PUT') {

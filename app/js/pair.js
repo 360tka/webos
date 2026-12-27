@@ -4,7 +4,7 @@
  *   Pair.stop()           Pair.wake() po vypršaní začne znova */
 (function (w) {
   var URL = '';   /* adresa nasadeného workera, napr. https://tka360-pair.<účet>.workers.dev; prázdna = QR sa neukáže */
-  var POLL = 3000, ROTATE = 290000, GIVEUP = 30 * 60000;   /* nový QR pred TTL 300 s; po 30 min prestaň (limity KV) */
+  var POLL = 3000, TIMEOUT = 10000, ROTATE = 290000, GIVEUP = 30 * 60000;   /* nový QR pred TTL 300 s; po 30 min prestaň (limity KV) */
   var $ = function (id) { return document.getElementById(id); };
   var subtle = w.crypto && w.crypto.subtle, timer = null, cur = null, started = 0, cb = null, run = 0;
 
@@ -19,12 +19,12 @@
   function fresh() {
     cur = { id: hex(rnd(16)), key: rnd(16), at: Date.now() };
     var q = qrcode(0, 'M'); q.addData(URL + '/#' + cur.id + '.' + b64u(cur.key)); q.make();
-    $('pairQr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+    $('pairQr').innerHTML = q.createSvgTag({ cellSize: 8, scalable: true });
     $('pairMsg').textContent = '';
   }
-  function decrypt(body) {
+  function decrypt(body, key) {
     var p = body.split('.');
-    return subtle.importKey('raw', cur.key, { name: 'AES-GCM' }, false, ['decrypt'])
+    return subtle.importKey('raw', key, { name: 'AES-GCM' }, false, ['decrypt'])
       .then(function (k) { return subtle.decrypt({ name: 'AES-GCM', iv: unb64u(p[0]) }, k, unb64u(p[1])); })
       .then(function (pt) { return JSON.parse(String.fromCharCode.apply(null, new Uint8Array(pt))).r; });
   }
@@ -32,13 +32,17 @@
     var my = run;
     if (Date.now() - started > GIVEUP) { timer = null; $('pairQr').innerHTML = ''; $('pairMsg').textContent = 'QR kód vypršal, stlač ľubovoľné tlačidlo'; return; }
     if (Date.now() - cur.at > ROTATE) fresh();
-    fetch(URL + '/p/' + cur.id, { cache: 'no-store' })
-      .then(function (r) { return r.status === 200 ? r.text().then(decrypt) : null; })
+    var c = cur, next = false;   /* kľúč patrí k tomuto id, aj keď sa medzitým QR vymení */
+    function again() { if (!next && my === run) { next = true; timer = setTimeout(tick, POLL); } }
+    var guard = setTimeout(again, TIMEOUT);   /* zaseknutá požiadavka nesmie zastaviť polling */
+    fetch(URL + '/p/' + c.id, { cache: 'no-store' })
+      .then(function (r) { return r.status === 200 ? r.text().then(function (t) { return decrypt(t, c.key); }) : null; })
       .then(function (rt) {
+        clearTimeout(guard);
         if (my !== run) return;
-        if (rt) { Pair.stop(); cb(rt); return; }
-        timer = setTimeout(tick, POLL);
-      }, function () { if (my === run) timer = setTimeout(tick, POLL); });   /* výpadok siete / zlý obsah: skús znova */
+        if (rt) { Pair.stop(); cb(rt); return; }   /* token doručený aj po vypršaní guardu: záznam už je v KV zmazaný */
+        again();
+      }, function () { clearTimeout(guard); again(); });   /* výpadok siete / zlý obsah: skús znova */
   }
 
   w.Pair = {

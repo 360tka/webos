@@ -31,7 +31,7 @@ ikona appky.
 ## Prihlásenie mobilom (worker/)
 Prihlasovacia obrazovka na TV ukáže QR kód. Mobil otvorí stránku z workera, prihlási sa priamo cez Google Identity
 Toolkit a do TV pošle refresh token zašifrovaný kľúčom, ktorý je len za `#` v QR odkaze (worker ho nevidí).
-Záznam v KV sa po vyzdvihnutí zmaže, inak vyprší po 5 minútach. Funguje len prihlásenie e-mailom a heslom.
+Po vyzdvihnutí sa záznam v KV nahradí značkou „použité" (ten istý QR už neprijme ďalší token), všetko vyprší po 5 minútach. Funguje len prihlásenie e-mailom a heslom.
 
 Nasadenie na Cloudflare:
 ```

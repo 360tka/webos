@@ -67,7 +67,7 @@
         });
     }).then(function () {
       document.getElementById('password').value = '';
-      say('Hotovo. TV sa o chvíľu prihlási, túto stránku môžeš zavrieť.', 'ok');
+      say('Odoslané. TV sa prihlási do pár sekúnd. Ak nie, naskenuj nový QR kód z TV.', 'ok');
     }).catch(function (e) { btn.disabled = false; say(e.message || 'Bez pripojenia', 'err'); });
   });
 })();

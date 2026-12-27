@@ -18,7 +18,7 @@
   function loginFocus(i) { li = Math.max(0, Math.min(2, i)); loginEls[li].focus(); }
   loginEls.forEach(function (el, i) { el.addEventListener('focus', function () { li = i; }); });
 
-  var loadSeq = 0, loggingIn = false;
+  var loadSeq = 0, loggingIn = false, heldRt = null;   /* QR token, ktorý prišiel počas ručného prihlásenia */
   function loadList() {
     var seq = ++loadSeq;
     show('loading');
@@ -35,15 +35,18 @@
     if (loggingIn) return;
     loggingIn = true; $('loginMsg').textContent = '';
     P().login($('email').value, $('password').value)
-      .then(function () { $('password').value = ''; loggingIn = false; loadList(); })
-      .catch(function (e) { loggingIn = false; $('loginMsg').textContent = e.message; });
+      .then(function () { $('password').value = ''; loggingIn = false; heldRt = null; loadList(); })
+      .catch(function (e) {
+        loggingIn = false; $('loginMsg').textContent = e.message;
+        if (heldRt) { var rt = heldRt; heldRt = null; pairLogin(rt); }
+      });
   }
 
   /* prihlásenie cez mobil (QR kód, pair.js) */
   var pairOn = Pair.enabled && !!P().loginRefresh;
   $('login').classList.toggle('qr', pairOn);
   function pairLogin(rt) {
-    if (loggingIn) return;
+    if (loggingIn) { heldRt = rt; return; }
     loggingIn = true; $('loginMsg').textContent = '';
     P().loginRefresh(rt)
       .then(function () { loggingIn = false; loadList(); })
