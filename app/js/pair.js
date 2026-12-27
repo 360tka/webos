@@ -1,10 +1,10 @@
 /* Prihlásenie cez mobil: QR kód vedie na worker (priečinok worker/), mobil tam uloží refresh token
  * zašifrovaný AES-GCM kľúčom, ktorý je len za # v QR odkaze (na server sa nedostane). TV ho vyzdvihne pollingom.
  *   Pair.start(onToken)   ukáž QR a čakaj; onToken(refreshToken) sa zavolá raz
- *   Pair.stop()           Pair.wake() po vypršaní začne znova */
+ *   Pair.stop()           po 10 min sa QR nahradí tlačidlom #pairRetry, to volá Pair.start znova */
 (function (w) {
   var URL = '';   /* adresa nasadeného workera, napr. https://tka360-pair.<účet>.workers.dev; prázdna = QR sa neukáže */
-  var POLL = 3000, TIMEOUT = 10000, ROTATE = 290000, GIVEUP = 30 * 60000;   /* nový QR pred TTL 300 s; po 30 min prestaň (limity KV) */
+  var POLL = 3000, TIMEOUT = 10000, ROTATE = 290000, GIVEUP = 10 * 60000;   /* nový QR pred TTL 300 s; po 10 min prestaň (limity KV) */
   var $ = function (id) { return document.getElementById(id); };
   var subtle = w.crypto && w.crypto.subtle, timer = null, cur = null, started = 0, cb = null, run = 0;
 
@@ -20,8 +20,9 @@
     cur = { id: hex(rnd(16)), key: rnd(16), at: Date.now() };
     var q = qrcode(0, 'M'); q.addData(URL + '/#' + cur.id + '.' + b64u(cur.key)); q.make();
     $('pairQr').innerHTML = q.createSvgTag({ cellSize: 8, scalable: true });
-    $('pairMsg').textContent = '';
+    $('pairMsg').textContent = ''; show(true);
   }
+  function show(qr) { $('pairQr').classList.toggle('hidden', !qr); $('pairHint').classList.toggle('hidden', !qr); $('pairRetry').classList.toggle('hidden', qr); }
   function decrypt(body, key) {
     var p = body.split('.');
     return subtle.importKey('raw', key, { name: 'AES-GCM' }, false, ['decrypt'])
@@ -30,7 +31,7 @@
   }
   function tick() {
     var my = run;
-    if (Date.now() - started > GIVEUP) { timer = null; $('pairQr').innerHTML = ''; $('pairMsg').textContent = 'QR kód vypršal, stlač ľubovoľné tlačidlo'; return; }
+    if (Date.now() - started > GIVEUP) { timer = null; show(false); $('pairMsg').textContent = 'QR kód vypršal'; return; }
     if (Date.now() - cur.at > ROTATE) fresh();
     var c = cur, next = false;   /* kľúč patrí k tomuto id, aj keď sa medzitým QR vymení */
     function again() { if (!next && my === run) { next = true; timer = setTimeout(tick, POLL); } }
@@ -53,6 +54,6 @@
       timer = setTimeout(tick, POLL);
     },
     stop: function () { run++; clearTimeout(timer); timer = null; },
-    wake: function () { if (Pair.enabled && !timer && cb) Pair.start(cb); }
+    expired: function () { return !$('pairRetry').classList.contains('hidden'); }
   };
 })(window);
