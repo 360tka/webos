@@ -1,7 +1,8 @@
 /* Relé na prihlásenie cez mobil (QR kód na TV).
  * GET  /         stránka pre mobil (pair.html)
  * PUT  /p/:id    mobil uloží zašifrovaný refresh token (kľúč pozná len TV a mobil, je za # v QR odkaze)
- * GET  /p/:id    TV si ho vyzdvihne; záznam sa nahradí značkou „použité", obe vypršia po TTL
+ * GET  /p/:id    TV si ho vyzdvihne (záznam ostáva, kým TV nepotvrdí, aby sa pri výpadku spojenia nestratil)
+ * POST /p/:id    TV potvrdí prevzatie; záznam sa nahradí značkou „použité", obe vypršia po TTL
  * KV nemá atomické operácie: súbežné zápisy na to isté id môžu prejsť (id je náhodných 128 bitov). */
 import page from './pair.html';
 
@@ -20,14 +21,16 @@ export default {
     if (!m || !ID.test(m[1])) return res('not found', 404);
     /* limity na IP (wrangler.toml [[ratelimits]]): polling TV a zápisy z mobilu majú oddelené počítadlá,
      * aby sa viac TV za jednou verejnou IP navzájom neblokovalo s mobilmi */
-    const lim = req.method === 'PUT' ? env.LIMIT_PUT : env.LIMIT_GET;
+    const lim = req.method === 'PUT' ? env.LIMIT_PUT : env.LIMIT_GET;   /* POST (potvrdenie) ide s pollingom */
     if (lim && !(await lim.limit({ key: req.headers.get('cf-connecting-ip') || '' })).success) return res('slow down', 429);
     const key = 'p:' + m[1];
     if (req.method === 'GET') {
-      const v = await env.PAIR.get(key);
-      if (v === null || v === USED) return res('', 404);
+      const v = await env.PAIR.get(key, { cacheTtl: 30 });   /* najkratšia cache KV (aj pre chýbajúci záznam) */
+      return v === null || v === USED ? res('', 404) : res(v, 200);
+    }
+    if (req.method === 'POST') {
       await env.PAIR.put(key, USED, { expirationTtl: TTL });   /* značka „použité": ten istý QR už neprijme ďalší token */
-      return res(v, 200);
+      return res('ok', 200);
     }
     if (req.method === 'PUT') {
       const body = await req.text();

@@ -4,7 +4,8 @@
  *   Pair.stop()           po 10 min sa QR nahradí tlačidlom #pairRetry, to volá Pair.start znova */
 (function (w) {
   var URL = '';   /* adresa nasadeného workera, napr. https://tka360-pair.<účet>.workers.dev; prázdna = QR sa neukáže */
-  var POLL = 3000, TIMEOUT = 10000, GIVEUP = 10 * 60000, MAXFLY = 2;   /* po 10 min prestaň (limity KV); TTL v KV beží až od zápisu z mobilu */
+  var POLL = 3000, TIMEOUT = 10000, GIVEUP = 10 * 60000, GRACE = 60000, MAXFLY = 2;
+  /* po 10 min skry QR, ešte 60 s ticho čakaj (KV môže chýbajúci záznam cachovať až 60 s); TTL v KV beží až od zápisu z mobilu */
   var $ = function (id) { return document.getElementById(id); };
   var subtle = w.crypto && w.crypto.subtle, timer = null, cur = null, started = 0, cb = null, run = 0, fly = { n: 0 };   /* počet bežiacich požiadaviek, nový objekt pre každé spustenie */
 
@@ -31,30 +32,37 @@
   }
   function tick() {
     var my = run;
-    if (Date.now() - started > GIVEUP) { timer = null; show(false); $('pairMsg').textContent = 'QR kód vypršal'; return; }
+    var age = Date.now() - started;
+    if (age > GIVEUP && !Pair.expired()) { show(false); $('pairMsg').textContent = 'QR kód vypršal'; }
+    if (age > GIVEUP + GRACE) { timer = null; return; }
     var f = fly;
     if (f.n >= MAXFLY) { timer = setTimeout(tick, POLL); return; }   /* zaseknuté požiadavky sa nehromadia */
-    var c = cur, next = false;   /* kľúč patrí k tomuto id, aj keď medzitým príde nový QR */
+    var c = cur, next = false, freed = false;   /* kľúč patrí k tomuto id, aj keď medzitým príde nový QR */
+    function free() { if (!freed) { freed = true; f.n--; } }   /* slot uvoľni raz: pri vypršaní guardu alebo pri odpovedi */
     function again() { if (!next && my === run) { next = true; timer = setTimeout(tick, POLL); } }
-    var guard = setTimeout(again, TIMEOUT);   /* zaseknutá požiadavka nesmie zastaviť polling */
+    var guard = setTimeout(function () { free(); again(); }, TIMEOUT);   /* zaseknutá požiadavka nesmie zastaviť polling; nerušíme ju, token z nej sa ešte použije */
     f.n++;
     fetch(URL + '/p/' + c.id, { cache: 'no-store' })
       .then(function (r) {
-        if (my === run && timer) $('pairMsg').textContent = r.status === 429 ? 'Server je preťažený, skúšam znova…' : '';
+        if (my === run && !Pair.expired()) $('pairMsg').textContent = r.status === 429 ? 'Server je preťažený, skúšam znova…' : '';
         return r.status === 200 ? r.text().then(function (t) { return decrypt(t, c.key); }) : null; })
       .then(function (rt) {
-        f.n--; clearTimeout(guard);
+        free(); clearTimeout(guard);
         if (my !== run) return;
-        if (rt) { Pair.stop(); cb(rt); return; }   /* token doručený aj po vypršaní guardu: záznam už je v KV zmazaný */
+        if (rt) {
+          /* potvrdenie: až teraz worker označí záznam ako použitý (POST bez tela = bez CORS preflightu) */
+          fetch(URL + '/p/' + c.id, { method: 'POST' }).catch(function () {});
+          Pair.stop(); cb(rt); return;
+        }
         again();
-      }, function () { f.n--; clearTimeout(guard); again(); });   /* výpadok siete / zlý obsah: skús znova */
+      }, function () { free(); clearTimeout(guard); again(); });   /* výpadok siete / zlý obsah: skús znova */
   }
 
   w.Pair = {
     enabled: !!(URL && subtle && w.crypto.getRandomValues),
     start: function (onToken) {
-      if (!Pair.enabled || timer) return;
-      cb = onToken; run++; fly = { n: 0 }; started = Date.now(); fresh(); $('pair').classList.remove('hidden');
+      if (!Pair.enabled || (timer && !Pair.expired())) return;   /* po vypršaní (aj počas GRACE) spusti nový QR */
+      clearTimeout(timer); cb = onToken; run++; fly = { n: 0 }; started = Date.now(); fresh(); $('pair').classList.remove('hidden');
       timer = setTimeout(tick, POLL);
     },
     stop: function () { run++; clearTimeout(timer); timer = null; },
