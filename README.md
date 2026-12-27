@@ -45,5 +45,8 @@ Adresu workera (bez lomky na konci) vlož do `URL` v `app/js/pair.js`. Pri práz
 1. Zvýš `version` v `app/appinfo.json` a commitni do `main`.
 2. `git tag v<verzia> && git push origin v<verzia>`
 
-GitHub Actions (`.github/workflows/release.yml`) zostaví .ipk a vytvorí release. Lokálne to isté spraví
-`python3 tools/release.py --repo 360tka/webos` (závislosti si doinštaluje cez `npm ci`).
+GitHub Actions (`.github/workflows/release.yml`) zostaví .ipk, overí `repo.json` na `main` a vytvorí release.
+
+Lokálne `python3 tools/release.py --repo 360tka/webos` len zostaví balík: zapíše .ipk a manifest do `dist/`
+a `repo.json`, závislosti si doinštaluje cez `npm ci`. Nič nezverejní: na konci vypíše príkaz
+`gh release create …`, ktorý treba spustiť, ak chceš lokálny build zverejniť.

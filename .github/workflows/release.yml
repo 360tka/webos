@@ -1,32 +1,56 @@
 # Vydanie: zvýš "version" v app/appinfo.json, commitni do main a pushni tag v<verzia>, napr.
 #   git tag v1.1.0 && git push origin v1.1.0
-# Workflow zostaví .ipk a vytvorí GitHub release s .ipk a manifestom pre Homebrew Channel.
+# Job build (len na čítanie) zostaví .ipk a manifest; job publish (bez checkoutu a bez buildu)
+# overí repo.json na main a vytvorí GitHub release.
 name: Release
 
 on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
+          persist-credentials: false   # build závislostí nedostane token s právom zápisu
       - name: Tag musí sedieť s verziou v appinfo.json
         run: |
           v=$(python3 -c "import json;print(json.load(open('app/appinfo.json'))['version'])")
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != appinfo.json v$v"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --include=dev
       - run: python3 tools/release.py --repo "$GITHUB_REPOSITORY"
-      - name: repo.json v main musí byť aktuálny
-        run: git diff --exit-code repo.json || { echo "Spusti tools/release.py lokálne a commitni repo.json"; exit 1; }
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.ipk dist/*.manifest.json --title "$GITHUB_REF_NAME" --generate-notes
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            dist/*.ipk
+            dist/*.manifest.json
+            repo.json
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: repo.json na main musí zodpovedať tomuto vydaniu
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/repo.json?ref=main" > main-repo.json
+          diff main-repo.json repo.json || { echo "repo.json na main nesedí: spusti tools/release.py a commitni repo.json do main"; exit 1; }
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.ipk dist/*.manifest.json --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

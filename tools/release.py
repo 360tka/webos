@@ -29,7 +29,7 @@ def main():
             if old.endswith(".ipk"):
                 os.remove(os.path.join(dist, old))
         if not os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "ares-package")):
-            subprocess.check_call(["npm", "ci"], cwd=ROOT)   # ares-package je v devDependency @webos-tools/cli
+            subprocess.check_call(["npm", "ci", "--include=dev"], cwd=ROOT)   # ares-package je v devDependency @webos-tools/cli (aj pri NODE_ENV=production)
         subprocess.check_call(["npx", "ares-package", "app", "-o", "dist", "--no-minify"], cwd=ROOT)
     ipk = os.path.join(dist, ipk_name)
     if not os.path.isfile(ipk):
