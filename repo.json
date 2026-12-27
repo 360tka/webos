@@ -4,8 +4,8 @@
       "id": "sk.openplayer.tka360",
       "title": "360tka Player",
       "shortDescription": "Prehrávač 360tka.sk pre LG webOS (vyžaduje predplatné)",
-      "iconUri": "https://raw.githubusercontent.com/dido-dids/360tka-webos/main/app/largeIcon.png",
-      "manifestUrl": "https://github.com/dido-dids/360tka-webos/releases/latest/download/sk.openplayer.tka360.manifest.json"
+      "iconUri": "https://raw.githubusercontent.com/360tka/webos/main/app/largeIcon.png",
+      "manifestUrl": "https://github.com/360tka/webos/releases/latest/download/sk.openplayer.tka360.manifest.json"
     }
   ]
 }
